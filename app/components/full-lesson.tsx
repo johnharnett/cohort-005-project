@@ -188,7 +188,7 @@ export function FullLesson({
           )}
 
           {/* Note — below the lesson, where the Student reaches it once they have read it */}
-          {currentUserId && <LessonNote note={note} />}
+          {currentUserId && <LessonNote key={lesson.id} note={note} />}
 
           {/* Mark Complete / Up Next */}
           {enrolled && currentUserId && (
