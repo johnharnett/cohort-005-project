@@ -20,7 +20,7 @@ import { AlertTriangle } from "lucide-react";
 import { renderMarkdown } from "~/lib/markdown.server";
 import { data, isRouteErrorResponse, Link } from "react-router";
 import { z } from "zod";
-import { parseFormData } from "~/lib/validation";
+import { parseFormData, parseParams } from "~/lib/validation";
 import {
   flattenCourseLessons,
   getCourseWithDetails,
@@ -50,6 +50,12 @@ import {
 } from "~/modules/lesson-viewer/quiz.server";
 import { LockedLesson } from "~/components/locked-lesson";
 import { FullLesson } from "~/components/full-lesson";
+
+const idSchema = z.coerce.number().int().positive();
+
+const lessonParamsSchema = z.object({ lessonId: idSchema });
+
+const submitQuizSchema = z.object({ quizId: idSchema });
 
 const createCommentSchema = z.object({
   intent: z.literal("create-comment"),
@@ -121,7 +127,7 @@ export async function loader({ params, request }: Route.LoaderArgs) {
 
   const { course, person, enrolled, view, take, manage } = decisions;
   const currentUserId = person?.id ?? null;
-  const lessonId = Number(params.lessonId);
+  const { lessonId } = parseParams(params, lessonParamsSchema);
 
   const courseWithDetails = getCourseWithDetails(course.id);
   const lesson = getLessonById(lessonId);
@@ -316,7 +322,7 @@ export async function action({ params, request }: Route.ActionArgs) {
     ref
   );
   const currentUserId = person.id;
-  const lessonId = Number(params.lessonId);
+  const { lessonId } = parseParams(params, lessonParamsSchema);
 
   if (
     intent === "create-comment" ||
@@ -428,10 +434,13 @@ export async function action({ params, request }: Route.ActionArgs) {
   }
 
   if (intent === "submit-quiz") {
-    const quizId = Number(formData.get("quizId"));
-    if (isNaN(quizId)) {
+    const parsedQuiz = submitQuizSchema.safeParse({
+      quizId: formData.get("quizId"),
+    });
+    if (!parsedQuiz.success) {
       throw data("Invalid quiz ID", { status: 400 });
     }
+    const { quizId } = parsedQuiz.data;
     const quiz = getQuizForLesson(quizId, lessonId);
     if (!quiz) {
       throw data("Quiz not found", { status: 404 });
@@ -441,10 +450,10 @@ export async function action({ params, request }: Route.ActionArgs) {
     const selectedAnswers: Record<number, number> = {};
     for (const [key, value] of formData.entries()) {
       if (key.startsWith("question-")) {
-        const questionId = Number(key.replace("question-", ""));
-        const optionId = Number(value);
-        if (!isNaN(questionId) && !isNaN(optionId)) {
-          selectedAnswers[questionId] = optionId;
+        const questionId = idSchema.safeParse(key.replace("question-", ""));
+        const optionId = idSchema.safeParse(value);
+        if (questionId.success && optionId.success) {
+          selectedAnswers[questionId.data] = optionId.data;
         }
       }
     }
