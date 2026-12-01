@@ -112,6 +112,52 @@ function correctOptionIdByQuestion(
   return byQuestion;
 }
 
+function scoreQuestions(
+  questions: { id: number }[],
+  selectedAnswers: Record<number, number>
+): QuestionResult[] {
+  const correctOptionIds = correctOptionIdByQuestion(questions);
+  return questions.map((q) => {
+    const selected = selectedAnswers[q.id];
+    if (!selected) {
+      return {
+        questionId: q.id,
+        correct: false,
+        selectedOptionId: null,
+        correctOptionId: null,
+      };
+    }
+    const correctOptionId = correctOptionIds.get(q.id) ?? null;
+    return {
+      questionId: q.id,
+      correct: selected === correctOptionId,
+      selectedOptionId: selected,
+      correctOptionId,
+    };
+  });
+}
+
+function saveAttempt(
+  attempt: { userId: number; quizId: number; score: number; passed: boolean },
+  questionResults: QuestionResult[]
+): number {
+  return db.transaction((tx) => {
+    const inserted = tx.insert(quizAttempts).values(attempt).returning().get();
+    for (const result of questionResults) {
+      if (result.selectedOptionId !== null) {
+        tx.insert(quizAnswers)
+          .values({
+            attemptId: inserted.id,
+            questionId: result.questionId,
+            selectedOptionId: result.selectedOptionId,
+          })
+          .run();
+      }
+    }
+    return inserted.id;
+  });
+}
+
 export function computeResult(
   userId: number,
   quizId: number,
@@ -131,74 +177,22 @@ export function computeResult(
       .orderBy(quizQuestions.position)
       .all();
 
-    const correctOptionIds = correctOptionIdByQuestion(questions);
-
-    let correct = 0;
+    const questionResults = scoreQuestions(questions, selectedAnswers);
+    const correct = questionResults.filter((r) => r.correct).length;
     const total = questions.length;
-    const questionResults: QuestionResult[] = [];
-
-    for (let i = 0; i < questions.length; i++) {
-      const q = questions[i];
-      const selected = selectedAnswers[q.id];
-
-      if (!selected) {
-        questionResults.push({
-          questionId: q.id,
-          correct: false,
-          selectedOptionId: null,
-          correctOptionId: null,
-        });
-        continue;
-      }
-
-      const correctOptionId = correctOptionIds.get(q.id) ?? null;
-
-      const isCorrect = selected === correctOptionId;
-      if (isCorrect) correct++;
-
-      questionResults.push({
-        questionId: q.id,
-        correct: isCorrect,
-        selectedOptionId: selected,
-        correctOptionId,
-      });
-    }
-
     const scoreValue = total > 0 ? correct / total : 0;
     const passed = scoreValue > 0.7;
-    const grade = calculateGrade(scoreValue);
 
-    const attempt = db.transaction((tx) => {
-      const inserted = tx
-        .insert(quizAttempts)
-        .values({
-          userId,
-          quizId,
-          score: scoreValue,
-          passed,
-        })
-        .returning()
-        .get();
-
-      for (const result of questionResults) {
-        if (result.selectedOptionId !== null) {
-          tx.insert(quizAnswers)
-            .values({
-              attemptId: inserted.id,
-              questionId: result.questionId,
-              selectedOptionId: result.selectedOptionId,
-            })
-            .run();
-        }
-      }
-      return inserted;
-    });
+    const attemptId = saveAttempt(
+      { userId, quizId, score: scoreValue, passed },
+      questionResults
+    );
 
     return {
-      attemptId: attempt.id,
+      attemptId,
       score: scoreValue,
       passed,
-      grade,
+      grade: calculateGrade(scoreValue),
       totalCorrect: correct,
       totalQuestions: total,
       questionResults,
