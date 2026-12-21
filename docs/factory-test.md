@@ -9,6 +9,6 @@ its push of fixes is rejected. Once the review run posts a real verdict, pass
 or fail, the factory marks the PR ready for review. If the run fails or
 produces no verdict, the PR stays a draft.
 
-It can be reviewed more than once.
+This PR can be reviewed more than once.
 
 The factory never force-pushes.
