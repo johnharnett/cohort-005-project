@@ -9,3 +9,5 @@ its push of fixes is rejected. Once a verdict is posted, pass or fail, the
 factory marks the PR ready for review.
 
 It can be reviewed more than once.
+
+The factory never force-pushs.
