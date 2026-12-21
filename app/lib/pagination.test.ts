@@ -9,4 +9,12 @@ describe("pageCount", () => {
   it("fills whole pages exactly", () => {
     expect(pageCount(20, 10)).toBe(2);
   });
+
+  it("counts a partly filled last page", () => {
+    expect(pageCount(21, 10)).toBe(3);
+  });
+
+  it("gives a list shorter than one page a single page", () => {
+    expect(pageCount(3, 10)).toBe(1);
+  });
 });
