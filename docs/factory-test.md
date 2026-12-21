@@ -10,4 +10,4 @@ factory marks the PR ready for review.
 
 It can be reviewed more than once.
 
-The factory never force-pushs.
+The factory never force-pushes.
